@@ -82,7 +82,7 @@ details summary{min-height:48px;display:flex;align-items:center;cursor:pointer;f
 <script>
 (function(){
 "use strict";
-var BUILD="Draft 0.6 · 2026-12-11 · art, places, drives, Waze, categories, merge";
+var BUILD="Draft 0.6.1 · 2026-12-14 · Money layout and defaults";
 var KEY="xmas26_app_v1";
 var TRIP_FIRST="2026-12-21", TRIP_LAST="2026-12-28";
 var TZ={mt:{off:"-07:00",lab:"MT"},et:{off:"-05:00",lab:"ET"}};
@@ -175,10 +175,11 @@ function alloc(cs,tax){var tot=sum(cs),out=[],rem=[],used=0;if(!tot){return cs.m
 function migExp(e){if(!e||!Array.isArray(e.lines)||!e.lines.length||e.lines[0].t!==undefined)return e;
  var tax=Number.isInteger(e.tax)?e.tax:0,ts=tax>0?alloc(e.lines.map(function(l){return l.c;}),tax):e.lines.map(function(){return 0;});
  e.lines=e.lines.map(function(l,i){return {cat:l.cat,c:l.c,t:ts[i]};});e.est=tax>0&&e.lines.length>1;e.tax=tax>0?tax:null;return e;}
-function blank(){var g={};CATS.forEach(function(c){g[c.k]={shown:true,incl:true};});return {v:2,expenses:[],groups:g,sched:{ov:{},ideas:{},custom:[],userIdeas:[],order:{}},journal:[],preview:"",updated:0};}
+function moneyDefault(k){return {shown:false,incl:["flights","hotel","aparking","rental"].indexOf(k)<0,defaultsV:1};}
+function blank(){var g={};CATS.forEach(function(c){g[c.k]=moneyDefault(c.k);});return {v:2,expenses:[],groups:g,sched:{ov:{},ideas:{},custom:[],userIdeas:[],order:{}},journal:[],preview:"",updated:0};}
 function normalize(d){var b=blank();if(!d||typeof d!=="object")return b;
  if(Array.isArray(d.expenses))b.expenses=d.expenses.map(migExp);
- if(d.groups)CATS.forEach(function(c){if(d.groups[c.k])b.groups[c.k]={shown:d.groups[c.k].shown!==false,incl:d.groups[c.k].incl!==false};});
+ if(d.groups)CATS.forEach(function(c){if(d.groups[c.k])b.groups[c.k]=d.groups[c.k].defaultsV===1?{shown:d.groups[c.k].shown!==false,incl:d.groups[c.k].incl!==false,defaultsV:1}:moneyDefault(c.k);});
  if(d.sched){b.sched.ov=d.sched.ov||{};b.sched.ideas=d.sched.ideas||{};b.sched.custom=Array.isArray(d.sched.custom)?d.sched.custom:[];b.sched.userIdeas=Array.isArray(d.sched.userIdeas)?d.sched.userIdeas:[];b.sched.order=(d.sched.order&&typeof d.sched.order==="object")?d.sched.order:{};}
  if(Array.isArray(d.journal))b.journal=d.journal;
  b.preview=typeof d.preview==="string"?d.preview:"";b.updated=typeof d.updated==="number"?d.updated:0;return b;}
@@ -273,7 +274,7 @@ function totals(){var t={groups:{},all:0,selected:0,inclCount:0,booked:0,paid:0,
 function matches(){var out=[];S.expenses.forEach(function(e){if(e.link||e.nolink)return;var tot=gross(e);BOOKINGS.forEach(function(b){if(b.c===tot)out.push({e:e,b:b});});});return out;}
 function defaultDate(){var d=etDate(Date.now());return (d>=TRIP_FIRST&&d<=TRIP_LAST)?d:TRIP_FIRST;}
 /* ---------- render ---------- */
-function renderNav(){var h="";[["today","Today"],["memories","Memories"],["money","Money"],["passport","Passport"]].forEach(function(x){h+='<button type="button" data-tab="'+x[0]+'" class="'+(tab===x[0]?"on":"")+'" aria-current="'+(tab===x[0])+'">'+svg(x[0])+'<span>'+x[1]+'</span></button>';});q("nav").innerHTML=h;}
+function renderNav(){var h="";[["today","Today"],["memories","Memories"],["passport","Passport"],["money","Money"]].forEach(function(x){h+='<button type="button" data-tab="'+x[0]+'" class="'+(tab===x[0]?"on":"")+'" aria-current="'+(tab===x[0])+'">'+svg(x[0])+'<span>'+x[1]+'</span></button>';});q("nav").innerHTML=h;}
 function nostore(){return (canStore||CLOUD.status==="synced")?"":'<div class="banner" id="nostore" role="alert">Storage is unavailable here, so entries will NOT survive a reload.</div>';}
 function saveWhere(){return CLOUD.status==="synced"||CLOUD.status==="saving"?"Saved to your Claude account and this phone":"Saved on this phone";}
 function subnav(){var n=ideasOpen().length;return '<div class="seg" role="group" aria-label="Today views">'+[["home","Today"],["days","Days"],["ideas","Ideas"+(n?" ("+n+")":"")]].map(function(x){return '<button type="button" data-tv="'+x[0]+'" class="'+(tview===x[0]?"on":"")+'" aria-pressed="'+(tview===x[0])+'">'+x[1]+'</button>';}).join("")+'</div>';}
@@ -334,10 +335,6 @@ function bkStatus(b){var lm=linkedMap();var s=PAYLAB[b.pay];if(b.pay==="unverifi
 function renderMoney(){var t=totals(),h="";
  h+='<div style="padding-top:20px"><h1>Money</h1><p class="sub" id="save-where">'+saveWhere()+'</p></div>'+art("money","Treasure chest and coins by a palm tree")+nostore();
  h+='<div style="height:12px"></div><button type="button" class="btn" id="add-btn">+ Add spending</button>';
- var part=t.inclCount<CATS.length;
- h+='<div class="card" style="border:2px solid var(--ac)"><div class="small">Selected total · '+(part?'partial ('+t.inclCount+' of '+CATS.length+' groups)':'all groups')+'</div><div class="amt" id="sel-total" style="font-size:26px">'+fmt(t.selected)+'</div><div class="small">Included groups, each counted once, with tax kept in its own group. Hiding a group never changes this.</div></div>';
- h+='<div class="card" id="bk-card"><b>Booked costs</b><div class="small">Booked prices from the Oct 25 snapshot, payment status checked Nov 21 against emails and one card alert. Not a live charge check. Prices already include tax. The dog sitter line is your Nov 19 estimate.</div><div class="row" style="margin-top:8px"><div class="grow">Booked total</div><div class="amt" id="bk-total">'+fmt(t.booked)+'</div></div><div class="row"><div class="grow">Paid or prepaid (evidenced)</div><div class="amt" id="bk-paid">'+fmt(t.paid)+'</div></div>'+(t.due>0?'<div class="row"><div class="grow">🔖 Balance still due</div><div class="amt" id="bk-due">'+fmt(t.due)+'</div></div>':'')+(t.unver>0?'<div class="row"><div class="grow">Payment not fully verified</div><div class="amt" id="bk-unver">'+fmt(t.unver)+'</div></div>':'')+'</div>';
- h+='<div class="card"><div class="row"><div class="grow"><b>All groups</b><div class="small">Each purchase counted once. Tax stays with its purchase.</div></div><div class="amt" id="all-total">'+fmt(t.all)+'</div></div></div>';
  h+='<div class="sec">Groups</div><div class="small">👁 show or hide · ☑ include in the selected total</div>';
  CATS.forEach(function(c){var g=S.groups[c.k],sub=t.groups[c.k];
   h+='<div class="card grp" data-g="'+c.k+'"><div class="gr"><div class="grow"><b>'+c.e+' '+esc(c.n)+'</b>'+(g.shown?'':'<div class="small">hidden</div>')+'</div>'+(g.shown?'<div class="amt grp-sub">'+fmt(sub)+'</div>':'')+
@@ -356,6 +353,11 @@ function renderMoney(){var t=totals(),h="";
  else if(!shownAny)h+='<div class="card small">All entries are in hidden groups.</div>';
  if(hiddenCount&&shownAny)h+='<div class="hidden-note">'+hiddenCount+' entr'+(hiddenCount===1?'y':'ies')+' hidden (their groups are hidden). Totals are unchanged.</div>';
  h+='<div class="sec">Demo tools</div><div class="row"><button type="button" class="btn ghost" id="load-sample">Load sample ($100 example)</button></div><div class="row" style="margin-top:8px"><button type="button" class="btn ghost" id="reset-all">Clear my typed spending</button></div><div class="small" style="margin-top:6px">Booked costs are not cleared by this.</div>';
+ h+='<div class="sec">Totals</div>';
+ var part=t.inclCount<CATS.length;
+ h+='<div class="card" style="border:2px solid var(--ac)"><div class="small">Selected total · '+(part?'partial ('+t.inclCount+' of '+CATS.length+' groups)':'all groups')+'</div><div class="amt" id="sel-total" style="font-size:26px">'+fmt(t.selected)+'</div><div class="small">Included groups, each counted once, with tax included in its purchase category. Hiding a group never changes this.</div></div>';
+ h+='<div class="card" id="bk-card"><b>Booked costs</b><div class="small">Booked prices from the Oct 25 snapshot, payment status checked Nov 21 against emails and one card alert. Not a live charge check. Prices already include tax. The dog sitter line is your Nov 19 estimate.</div><div class="row" style="margin-top:8px"><div class="grow">Booked total</div><div class="amt" id="bk-total">'+fmt(t.booked)+'</div></div><div class="row"><div class="grow">Paid or prepaid (evidenced)</div><div class="amt" id="bk-paid">'+fmt(t.paid)+'</div></div>'+(t.due>0?'<div class="row"><div class="grow">🔖 Balance still due</div><div class="amt" id="bk-due">'+fmt(t.due)+'</div></div>':'')+(t.unver>0?'<div class="row"><div class="grow">Payment not fully verified</div><div class="amt" id="bk-unver">'+fmt(t.unver)+'</div></div>':'')+'</div>';
+ h+='<div class="card"><div class="row"><div class="grow"><b>All groups</b><div class="small">Each purchase counted once. Tax stays with its purchase.</div></div><div class="amt" id="all-total">'+fmt(t.all)+'</div></div></div>';
  return h;}
 function render(){renderNav();var el=q("app");setTimeout(function(){var a=q("app");if(CONF&&a&&!q("conf-banner"))a.insertAdjacentHTML("afterbegin",confBanner());},0);
  if(tab==="today")el.innerHTML=renderToday();
